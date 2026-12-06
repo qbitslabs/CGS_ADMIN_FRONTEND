@@ -142,13 +142,13 @@ export interface ClinicDetail extends Clinic {
     provider: string;
     model: string;
     systemPromptVersion: string;
-    monthlyTokenQuota: number | null;
-    tokensConsumedThisMonth: number;
-    customKnowledgeDocsCount: number;
     tone?: string;
     receptionistName?: string;
     greetingMessage?: string;
     customInstructions?: string;
+    conversationInstructions?: string;
+    clinicInformation?: string;
+    faqs?: string;
   };
   landingPage?: {
     landingPageId: string;
@@ -174,12 +174,9 @@ export interface ClinicDetail extends Clinic {
     reminderHoursBefore: number;
   } | null;
   usageSummary: {
-    whatsappConversations: number;
     aiConversationsLifetime?: number;
     whatsappCost: number;
-    aiTokens: number;
     aiCost: number;
-    totalOverageCost: number;
   };
   recentAuditLogs: AuditLog[];
 }

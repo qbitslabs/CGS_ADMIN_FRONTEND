@@ -293,6 +293,8 @@ export const AddClinicProfileModal: React.FC<AddClinicProfileModalProps> = ({
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [otp, setOtp] = useState('');
+  const [sendingOtp, setSendingOtp] = useState(false);
 
   // Doctor Specific Fields
   const [doctorType, setDoctorType] = useState('Dentist');
@@ -333,6 +335,10 @@ export const AddClinicProfileModal: React.FC<AddClinicProfileModalProps> = ({
       setError('Password and confirm password do not match.');
       return;
     }
+    if (profileType === 'DOCTOR' && !/^\d{6}$/.test(otp.trim())) {
+      setError('Send a code to the doctor email and enter the 6 digits.');
+      return;
+    }
 
     setIsLoading(true);
     setError('');
@@ -358,7 +364,8 @@ export const AddClinicProfileModal: React.FC<AddClinicProfileModalProps> = ({
       const created = await clinicsApi.addClinicUserProfile(clinicId, {
         ...payload,
         password,
-      } as Partial<PlatformUser> & { password: string });
+        ...(profileType === 'DOCTOR' ? { otp: otp.trim() } : {}),
+      } as Partial<PlatformUser> & { password: string; otp?: string });
       success(
         `${profileType === 'DOCTOR' ? 'Doctor' : 'Staff'} Profile Registered`,
         `${created.name} added to ${clinicName}.`
@@ -568,6 +575,42 @@ export const AddClinicProfileModal: React.FC<AddClinicProfileModalProps> = ({
             required
           />
         </div>
+
+        {profileType === 'DOCTOR' && (
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 12, alignItems: 'end' }}>
+            <Input
+              label="Doctor email code"
+              value={otp}
+              onChange={(e) => setOtp(e.target.value)}
+              placeholder="6-digit code"
+              inputMode="numeric"
+              maxLength={6}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              isLoading={sendingOtp}
+              onClick={async () => {
+                if (!email.trim()) {
+                  setError('Enter the doctor email before sending the code.');
+                  return;
+                }
+                setError('');
+                setSendingOtp(true);
+                try {
+                  await clinicsApi.sendDoctorOtp(clinicId, email.trim());
+                  success('Code sent', `A code was emailed to ${email.trim()}.`);
+                } catch (err: any) {
+                  setError(err.message || 'Could not send the code.');
+                } finally {
+                  setSendingOtp(false);
+                }
+              }}
+            >
+              Send code
+            </Button>
+          </div>
+        )}
 
         {/* DOCTOR SPECIFIC FIELDS */}
         {profileType === 'DOCTOR' && (

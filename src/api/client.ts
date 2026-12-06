@@ -44,7 +44,7 @@ apiClient.interceptors.response.use(
         error.message ||
         `Request failed with status ${status}`;
 
-      if (status === 401 && !error.config?.url?.includes('/auth/login') && typeof localStorage !== 'undefined') {
+      if (status === 401 && !error.config?.url?.includes('/auth/login') && !error.config?.url?.includes('/auth/forgot-password') && !error.config?.url?.includes('/auth/reset-password') && !error.config?.url?.includes('/auth/change-password') && typeof localStorage !== 'undefined') {
         localStorage.removeItem('cgs_admin_token');
         localStorage.removeItem('cgs_admin_user');
         window.dispatchEvent(new CustomEvent('cgs:admin:session_expired'));

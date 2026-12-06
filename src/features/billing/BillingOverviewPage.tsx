@@ -306,7 +306,7 @@ export const BillingOverviewPage: React.FC = () => {
             <StatCard
               title="Active Scale packages"
               value={subscriptions.filter((s) => s.tier === 'ENTERPRISE').length}
-              subtitle="₹18,000 / month"
+              subtitle="₹15,000 / month"
               icon={<Zap size={22} />}
               iconBg="var(--c-primary-50)"
               iconColor="var(--c-primary-600)"
@@ -396,7 +396,7 @@ export const BillingOverviewPage: React.FC = () => {
                     <strong>{plan.whatsappNumbersIncluded}</strong>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ color: 'var(--text-muted)' }}>AI replies / month</span>
+                    <span style={{ color: 'var(--text-muted)' }}>Conversations / month</span>
                     <strong>{Number(plan.aiRepliesMonthly || 0).toLocaleString('en-IN')}</strong>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>

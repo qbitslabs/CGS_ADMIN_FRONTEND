@@ -5,6 +5,7 @@ import { Navigate, useNavigate } from 'react-router-dom';
 import { ShieldCheck, Lock, Mail, ArrowRight, Zap, AlertCircle } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
+import { authApi } from '../../api/auth.api';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 
@@ -13,6 +14,10 @@ export const LoginPage: React.FC = () => {
   const [password, setPassword] = useState('Admin123!');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
+  const [note, setNote] = useState('');
+  const [forgotOpen, setForgotOpen] = useState(false);
+  const [otp, setOtp] = useState('');
+  const [newPassword, setNewPassword] = useState('');
 
   const { login, isAuthenticated, isRestoring } = useAuth();
   const { success, error: toastError } = useToast();
@@ -47,6 +52,37 @@ export const LoginPage: React.FC = () => {
       const msg = err.message || 'Invalid admin credentials or unauthorized account.';
       setError(msg);
       toastError('Authentication Failed', msg);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const sendResetCode = async () => {
+    setError('');
+    setNote('');
+    setIsLoading(true);
+    try {
+      await authApi.sendForgotPasswordOtp(email);
+      setNote('A 6-digit code was sent to that email.');
+    } catch (err: any) {
+      setError(err.message || 'Could not send the code.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const resetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setIsLoading(true);
+    try {
+      await authApi.resetForgotPassword(email, otp.trim(), newPassword);
+      setForgotOpen(false);
+      setOtp('');
+      setNewPassword('');
+      setNote('Password updated. Sign in with the new password.');
+    } catch (err: any) {
+      setError(err.message || 'Could not update the password.');
     } finally {
       setIsLoading(false);
     }
@@ -182,7 +218,41 @@ export const LoginPage: React.FC = () => {
         >
           Sign In to Control Plane
         </Button>
+        <button
+          type="button"
+          onClick={() => { setForgotOpen((open) => !open); setError(''); }}
+          style={{ background: 'none', border: 'none', color: '#93c5fd', fontSize: 13, cursor: 'pointer', textAlign: 'left' }}
+        >
+          Forgot password
+        </button>
+        {note ? <span style={{ fontSize: 13, color: '#94a3b8' }}>{note}</span> : null}
       </form>
+
+      {forgotOpen ? (
+        <form onSubmit={resetPassword} style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 16 }}>
+          <Input
+            value={otp}
+            onChange={(e) => setOtp(e.target.value)}
+            placeholder="6-digit email code"
+            maxLength={6}
+            required
+            style={{ backgroundColor: '#1e293b', borderColor: '#334155', color: '#ffffff' }}
+          />
+          <Input
+            type="password"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            placeholder="New password (min 8)"
+            minLength={8}
+            required
+            style={{ backgroundColor: '#1e293b', borderColor: '#334155', color: '#ffffff' }}
+          />
+          <div style={{ display: 'flex', gap: 8 }}>
+            <Button type="button" variant="outline" onClick={sendResetCode} disabled={isLoading}>Send code</Button>
+            <Button type="submit" disabled={isLoading}>Set new password</Button>
+          </div>
+        </form>
+      ) : null}
 
       {/* Quick Role Tester Bar */}
       <div style={{ marginTop: '28px', paddingTop: '20px', borderTop: '1px solid #1e293b' }}>

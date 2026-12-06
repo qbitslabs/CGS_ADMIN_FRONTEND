@@ -17,6 +17,8 @@ import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { ConfirmationModal } from '../../components/ui/ConfirmationModal';
 import { useToast, usePermissions } from '../../hooks';
+import { authApi } from '../../api/auth.api';
+import { useAuth } from '../../context/AuthContext';
 import { formatDateTime } from '../../utils/formatters';
 import { ExportExcelButton } from '../../components/ui/ExportExcelButton';
 
@@ -24,6 +26,11 @@ export const PlatformSettingsPage: React.FC = () => {
   const queryClient = useQueryClient();
   const { success, error: toastError } = useToast();
   const { can } = usePermissions();
+  const { user, logout } = useAuth();
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [otp, setOtp] = useState('');
+  const [passwordBusy, setPasswordBusy] = useState(false);
 
   const [selectedSecretToRotate, setSelectedSecretToRotate] = useState<string | null>(null);
 
@@ -88,6 +95,49 @@ export const PlatformSettingsPage: React.FC = () => {
           Configure default usage rate cards, queue concurrency, and trigger secure platform credential rotation.
         </p>
       </div>
+
+      <Card title="Your password" subtitle={`A code is emailed to ${user?.email || 'your admin email'} before the password changes.`}>
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setPasswordBusy(true);
+            try {
+              await authApi.changePassword(currentPassword, newPassword, otp.trim());
+              success('Password updated', 'Sign in again with the new password.');
+              await logout();
+            } catch (err: any) {
+              toastError('Password update failed', err.message || 'Could not update the password.');
+              setPasswordBusy(false);
+            }
+          }}
+          style={{ display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 420 }}
+        >
+          <Input label="Current password" type="password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} required />
+          <Input label="New password" type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} minLength={8} required />
+          <Input label="Email code" value={otp} onChange={(e) => setOtp(e.target.value)} maxLength={6} placeholder="6-digit code" required />
+          <div style={{ display: 'flex', gap: 8 }}>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={passwordBusy}
+              onClick={async () => {
+                setPasswordBusy(true);
+                try {
+                  await authApi.sendChangePasswordOtp();
+                  success('Code sent', `Check ${user?.email || 'your email'}.`);
+                } catch (err: any) {
+                  toastError('Could not send the code', err.message || 'Try again.');
+                } finally {
+                  setPasswordBusy(false);
+                }
+              }}
+            >
+              Send code
+            </Button>
+            <Button type="submit" disabled={passwordBusy}>Update password</Button>
+          </div>
+        </form>
+      </Card>
 
       <div className="grid-cards-2">
         {/* Rate Cards Form */}

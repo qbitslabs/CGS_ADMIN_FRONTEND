@@ -175,7 +175,7 @@ export const ClinicPlanPanel: React.FC<{ clinicId: string; clinic: ClinicDetail;
             </div>
             <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}>
               <input type="checkbox" checked={earlyBird} onChange={(event) => setEarlyBird(event.target.checked)} />
-              Early Bird monthly price. Limited to five clinics.
+              Early Bird (45% off). Limited to five clinics.
             </label>
             <p style={{ margin: 0, fontSize: 12, color: 'var(--text-muted)' }}>
               Saving places this clinic on the selected package and turns package limits on. Existing bills stay at the amount already stored.

@@ -56,4 +56,20 @@ export const authApi = {
     localStorage.removeItem('cgs_admin_user');
     return { success: true };
   },
+
+  sendForgotPasswordOtp: async (email: string): Promise<void> => {
+    await cgs_api.post('/auth/forgot-password', { email: email.trim().toLowerCase() });
+  },
+
+  resetForgotPassword: async (email: string, otp: string, newPassword: string): Promise<void> => {
+    await cgs_api.post('/auth/reset-password', { email: email.trim().toLowerCase(), otp, newPassword });
+  },
+
+  sendChangePasswordOtp: async (): Promise<void> => {
+    await cgs_api.post('/auth/change-password/otp', {});
+  },
+
+  changePassword: async (currentPassword: string, newPassword: string, otp: string): Promise<void> => {
+    await cgs_api.post('/auth/change-password', { currentPassword, newPassword, otp });
+  },
 };

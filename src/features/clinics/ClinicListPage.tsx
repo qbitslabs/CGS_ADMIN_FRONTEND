@@ -277,9 +277,9 @@ export const ClinicListPage: React.FC = () => {
               style={{ width: '100%' }}
             >
               <option value="ALL">All packages</option>
-              <option value="ENTERPRISE">Scale (₹18,000)</option>
-              <option value="GROWTH">Growth (₹12,000)</option>
-              <option value="STARTER">Essential (₹10,000)</option>
+              <option value="ENTERPRISE">Scale (₹15,000)</option>
+              <option value="GROWTH">Growth (₹10,000)</option>
+              <option value="STARTER">Essential (₹8,000)</option>
             </select>
           </div>
         </div>

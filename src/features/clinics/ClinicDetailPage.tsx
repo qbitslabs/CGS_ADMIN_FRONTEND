@@ -31,6 +31,9 @@ import {
   Star,
   Eye,
   Download,
+  Upload,
+  ClipboardList,
+  Pencil,
 } from 'lucide-react';
 import { clinicsApi } from '../../api/clinics.api';
 import { billingApi } from '../../api/billing.api';
@@ -48,12 +51,51 @@ import { useToast, usePermissions } from '../../hooks';
 import { formatCurrency, formatDate, formatDateTime } from '../../utils/formatters';
 import { ExportExcelButton } from '../../components/ui/ExportExcelButton';
 
+const WEEK_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+type ClinicDetailsForm = {
+  name: string;
+  city: string;
+  phone: string;
+  email: string;
+  address: string;
+  description: string;
+  workingDays: string[];
+  openingTime: string;
+  closingTime: string;
+};
+
+function SetupField({ label, value }: { label: string; value?: React.ReactNode }) {
+  const shown =
+    value === false ? 'No' : value === true ? 'Yes' : value === 0 ? '0' : value || '—';
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '8px 0', borderBottom: '1px solid var(--border-subtle)' }}>
+      <span style={{ fontSize: 11.5, color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em' }}>{label}</span>
+      <span style={{ fontSize: 13.5, color: 'var(--text-primary)', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{shown}</span>
+    </div>
+  );
+}
+
 export const ClinicDetailPage: React.FC = () => {
   const { clinicId } = useParams<{ clinicId: string }>();
   const [activeTab, setActiveTab] = useState('overview');
   const [isSuspendModalOpen, setIsSuspendModalOpen] = useState(false);
   const [isAddProfileOpen, setIsAddProfileOpen] = useState(false);
+  const [isImportOpen, setIsImportOpen] = useState(false);
+  const [isImporting, setIsImporting] = useState(false);
   const [whatsAppToken, setWhatsAppToken] = useState('');
+  const [editingDetails, setEditingDetails] = useState(false);
+  const [detailsForm, setDetailsForm] = useState<ClinicDetailsForm>({
+    name: '',
+    city: '',
+    phone: '',
+    email: '',
+    address: '',
+    description: '',
+    workingDays: [],
+    openingTime: '',
+    closingTime: '',
+  });
   const [billPreview, setBillPreview] = useState<{
     id: string;
     invoiceNumber: string;
@@ -92,6 +134,26 @@ export const ClinicDetailPage: React.FC = () => {
     },
     onError: (err: any) => {
       toastError('Action Failed', err.message || 'Could not update clinic status.');
+    },
+  });
+
+  const detailsMutation = useMutation({
+    mutationFn: (payload: ClinicDetailsForm) =>
+      clinicsApi.updateClinicDetails(clinicId || '', {
+        ...payload,
+        workingHours:
+          payload.openingTime && payload.closingTime
+            ? `${payload.openingTime} - ${payload.closingTime}`
+            : '',
+      }),
+    onSuccess: (updated) => {
+      queryClient.invalidateQueries({ queryKey: ['admin', 'clinic', clinicId] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'clinics'] });
+      setEditingDetails(false);
+      success('Clinic details updated', `${updated.name} profile details were saved.`);
+    },
+    onError: (err: any) => {
+      toastError('Could not update clinic details', err.message || 'Please try again.');
     },
   });
 
@@ -140,6 +202,7 @@ export const ClinicDetailPage: React.FC = () => {
 
   const tabs = [
     { id: 'overview', label: 'Overview', icon: <Building2 size={15} /> },
+    { id: 'setup', label: 'Onboard details', icon: <ClipboardList size={15} /> },
     { id: 'users', label: 'Users & Staff', icon: <Users size={15} />, count: clinic.users?.length || 0 },
     { id: 'leads_patients', label: 'Leads & Patients', icon: <UserCheck size={15} /> },
     { id: 'appointments', label: 'Appointments', icon: <CalendarCheck size={15} /> },
@@ -222,58 +285,26 @@ export const ClinicDetailPage: React.FC = () => {
               <span>MRR: <strong style={{ color: 'var(--text-primary)' }}>{formatCurrency(clinic.mrr)}</strong></span>
               <span>Staff: <strong style={{ color: 'var(--text-primary)' }}>{clinic.doctorsCount} Doctors • {clinic.staffCount} Staff</strong></span>
             </div>
-            {clinic.landingPageId && (
-              <div
-                style={{
-                  marginTop: '10px',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  fontSize: '12.5px',
-                  background: 'var(--c-primary-50)',
-                  border: '1px solid var(--c-primary-200)',
-                  borderRadius: '8px',
-                  padding: '6px 10px',
-                  color: 'var(--c-primary-800)',
-                }}
-              >
-                <strong>Landing Page ID:</strong>
-                <code style={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}>{clinic.landingPageId}</code>
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigator.clipboard?.writeText(clinic.landingPageId || '');
-                    success('Copied', 'Landing Page ID copied to clipboard');
-                  }}
-                  style={{
-                    marginLeft: 4,
-                    border: 'none',
-                    background: 'transparent',
-                    color: 'var(--c-primary-700)',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    fontSize: 12,
-                  }}
-                >
-                  Copy
-                </button>
-              </div>
-            )}
           </div>
         </div>
 
         {/* Header Action Buttons */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
           {/* Add Profile Button */}
           {can('clinics.write') && (
-            <Button
-              variant="primary"
-              leftIcon={<UserPlus size={15} />}
-              onClick={() => setIsAddProfileOpen(true)}
-              style={{ backgroundColor: 'var(--c-primary-600)' }}
-            >
-              Add Profile / Staff
-            </Button>
+            <>
+              <Button variant="outline" leftIcon={<Upload size={15} />} onClick={() => setIsImportOpen(true)}>
+                Import old data
+              </Button>
+              <Button
+                variant="primary"
+                leftIcon={<UserPlus size={15} />}
+                onClick={() => setIsAddProfileOpen(true)}
+                style={{ backgroundColor: 'var(--c-primary-600)' }}
+              >
+                Add Profile / Staff
+              </Button>
+            </>
           )}
 
           {can('clinics.suspend') && clinic.status === 'ACTIVE' && (
@@ -330,34 +361,25 @@ export const ClinicDetailPage: React.FC = () => {
                   <FileText size={16} color="var(--text-muted)" />
                   <span>GSTIN: <strong>{clinic.gstin || '—'}</strong></span>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', marginTop: '6px', paddingTop: '8px', borderTop: '1px solid var(--border-subtle)' }}>
-                  <FileText size={16} color="var(--text-muted)" style={{ marginTop: 2, flexShrink: 0 }} />
-                  <div>
-                    <div style={{ color: 'var(--text-muted)', fontSize: 12, marginBottom: 2 }}>Landing Page ID</div>
-                    <strong style={{ wordBreak: 'break-all' }}>{clinic.landingPageId || clinic.landingPage?.landingPageId || '—'}</strong>
-                    <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 4 }}>
-                      Public fetch: /cgs_api/v1/public/landing/{clinic.landingPageId || clinic.landingPage?.landingPageId || '{id}'}
-                    </div>
-                  </div>
-                </div>
               </div>
             </Card>
 
-            <Card
-              title="Platform Metrics Summary"
-              action={
-                can('clinics.write') && (
+            <Card title="Platform Metrics Summary">
+              {can('clinics.write') && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+                  <Button variant="outline" size="sm" leftIcon={<Upload size={13} />} onClick={() => setIsImportOpen(true)}>
+                    Import old data
+                  </Button>
                   <Button
                     variant="outline"
                     size="sm"
                     leftIcon={<UserPlus size={13} />}
                     onClick={() => setIsAddProfileOpen(true)}
                   >
-                    + Add Profile
+                    Add Profile
                   </Button>
-                )
-              }
-            >
+                </div>
+              )}
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '13px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid var(--border-subtle)' }}>
                   <span style={{ color: 'var(--text-muted)' }}>Registered Patients:</span>
@@ -405,6 +427,229 @@ export const ClinicDetailPage: React.FC = () => {
                   </Badge>
                 </div>
               </div>
+            </Card>
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'setup' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <p style={{ margin: 0, fontSize: 13.5, color: 'var(--text-muted)' }}>
+            Everything collected when this clinic was added, plus the live package and WhatsApp connection saved at that time. The WhatsApp access token is not shown.
+          </p>
+          <div className="grid-cards-2">
+            <Card
+              title="Clinic details"
+              action={
+                can('clinics.write') ? (
+                  editingDetails ? (
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setEditingDetails(false)}
+                        disabled={detailsMutation.isPending}
+                      >
+                        Cancel
+                      </Button>
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        isLoading={detailsMutation.isPending}
+                        onClick={() => {
+                          if (!detailsForm.name.trim() || !detailsForm.city.trim() || !detailsForm.phone.trim()) {
+                            toastError('Missing fields', 'Clinic name, city, and phone are required.');
+                            return;
+                          }
+                          detailsMutation.mutate(detailsForm);
+                        }}
+                      >
+                        Save
+                      </Button>
+                    </div>
+                  ) : (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      leftIcon={<Pencil size={14} />}
+                      onClick={() => {
+                        setDetailsForm({
+                          name: clinic.name || '',
+                          city: clinic.city || '',
+                          phone: clinic.phone || '',
+                          email: clinic.email || '',
+                          address: clinic.address || '',
+                          description: clinic.description || '',
+                          workingDays: clinic.workingDays || [],
+                          openingTime: clinic.openingTime || '',
+                          closingTime: clinic.closingTime || '',
+                        });
+                        setEditingDetails(true);
+                      }}
+                    >
+                      Edit
+                    </Button>
+                  )
+                ) : undefined
+              }
+            >
+              {editingDetails ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                    <Input
+                      label="Clinic name"
+                      required
+                      value={detailsForm.name}
+                      onChange={(e) => setDetailsForm({ ...detailsForm, name: e.target.value })}
+                    />
+                    <Input
+                      label="City"
+                      required
+                      value={detailsForm.city}
+                      onChange={(e) => setDetailsForm({ ...detailsForm, city: e.target.value })}
+                    />
+                    <Input
+                      label="Phone"
+                      required
+                      value={detailsForm.phone}
+                      onChange={(e) => setDetailsForm({ ...detailsForm, phone: e.target.value })}
+                    />
+                    <Input
+                      label="Email"
+                      type="email"
+                      value={detailsForm.email}
+                      onChange={(e) => setDetailsForm({ ...detailsForm, email: e.target.value })}
+                    />
+                  </div>
+                  <Input
+                    label="Address"
+                    value={detailsForm.address}
+                    onChange={(e) => setDetailsForm({ ...detailsForm, address: e.target.value })}
+                  />
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                    <label style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
+                      Clinic description
+                    </label>
+                    <textarea
+                      className="form-input"
+                      rows={3}
+                      value={detailsForm.description}
+                      onChange={(e) => setDetailsForm({ ...detailsForm, description: e.target.value })}
+                      style={{ resize: 'vertical', minHeight: 72 }}
+                    />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)' }}>Working days</div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+                      {WEEK_DAYS.map((day) => (
+                        <label
+                          key={day}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 6,
+                            fontSize: 12,
+                            padding: '6px 10px',
+                            border: '1px solid var(--border-light)',
+                            borderRadius: 999,
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={detailsForm.workingDays.includes(day)}
+                            onChange={() =>
+                              setDetailsForm((current) => ({
+                                ...current,
+                                workingDays: current.workingDays.includes(day)
+                                  ? current.workingDays.filter((item) => item !== day)
+                                  : [...current.workingDays, day],
+                              }))
+                            }
+                          />
+                          {day.slice(0, 3)}
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                    <Input
+                      label="Opening time"
+                      type="time"
+                      value={detailsForm.openingTime}
+                      onChange={(e) => setDetailsForm({ ...detailsForm, openingTime: e.target.value })}
+                    />
+                    <Input
+                      label="Closing time"
+                      type="time"
+                      value={detailsForm.closingTime}
+                      onChange={(e) => setDetailsForm({ ...detailsForm, closingTime: e.target.value })}
+                    />
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <SetupField label="Clinic name" value={clinic.name} />
+                  <SetupField label="City" value={clinic.city} />
+                  <SetupField label="Phone" value={clinic.phone} />
+                  <SetupField label="Email" value={clinic.email} />
+                  <SetupField label="Address" value={clinic.address} />
+                  <SetupField label="Clinic description" value={clinic.description} />
+                  <SetupField label="Working days" value={(clinic.workingDays || []).join(', ')} />
+                  <SetupField label="Opening time" value={clinic.openingTime} />
+                  <SetupField label="Closing time" value={clinic.closingTime} />
+                </>
+              )}
+            </Card>
+            <Card title="Package">
+              <SetupField
+                label="Plan"
+                value={
+                  clinic.subscription?.assigned
+                    ? `${clinic.subscription.planName}${clinic.subscription.earlyBird ? ' · Early Bird' : ''}`
+                    : 'Unassigned'
+                }
+              />
+              <SetupField
+                label="Monthly fee"
+                value={clinic.subscription?.assigned ? formatCurrency(clinic.subscription.packageMonthly || clinic.subscription.amount || 0) : '—'}
+              />
+              <SetupField
+                label="Add-ons"
+                value={
+                  (clinic.addons || []).length
+                    ? clinic.addons!.map((addon) =>
+                        `${addon.type.split('_').join(' ')}${addon.automationKey ? ` · ${addon.automationKey.split('_').join(' ')}` : ''} × ${addon.quantity} · ${formatCurrency(addon.price)} · ${addon.status}`
+                      ).join('\n')
+                    : 'None'
+                }
+              />
+            </Card>
+            <Card title="Landing page">
+              <SetupField label="Landing page ID" value={clinic.landingPage?.landingPageId || clinic.landingPageId} />
+              <SetupField label="Title" value={clinic.landingPage?.title} />
+              <SetupField label="Short description" value={clinic.landingPage?.shortDescription} />
+              <SetupField label="Primary CTA" value={clinic.landingPage?.primaryCta} />
+              <SetupField label="Landing WhatsApp" value={clinic.landingPage?.whatsappNumber} />
+              <SetupField label="Enquiry form" value={clinic.landingPage?.enquiryFormEnabled} />
+              <SetupField label="Published" value={clinic.landingPage?.isPublished} />
+            </Card>
+            <Card title="WhatsApp">
+              <SetupField label="Display number" value={clinic.whatsappConfig.phoneNumber} />
+              <SetupField label="WABA / business account" value={clinic.whatsappConfig.wabaId} />
+              <SetupField label="Phone number ID" value={clinic.whatsappConfig.phoneNumberId} />
+              <SetupField label="API version" value={clinic.whatsappConfig.apiVersion} />
+              <SetupField label="Webhook URL" value={clinic.whatsappConfig.webhookUrl} />
+              <SetupField label="Verify token" value={clinic.whatsappConfig.verifyToken} />
+              <SetupField label="Connection" value={clinic.whatsappConfig.connectionState} />
+              <SetupField label="Webhook status" value={clinic.whatsappConfig.webhookStatus} />
+            </Card>
+            <Card title="AI receptionist">
+              <SetupField label="Receptionist name" value={clinic.aiConfig.receptionistName} />
+              <SetupField label="Tone" value={clinic.aiConfig.tone} />
+              <SetupField label="Greeting" value={clinic.aiConfig.greetingMessage} />
+              <SetupField label="Conversation instructions" value={clinic.aiConfig.conversationInstructions} />
+              <SetupField label="Clinic information" value={clinic.aiConfig.clinicInformation} />
+              <SetupField label="FAQs" value={clinic.aiConfig.faqs} />
             </Card>
           </div>
         </div>
@@ -920,6 +1165,62 @@ export const ClinicDetailPage: React.FC = () => {
           </div>
         </Card>
       )}
+
+      <Modal
+        isOpen={isImportOpen}
+        onClose={() => !isImporting && setIsImportOpen(false)}
+        title="Import old clinic data"
+        subtitle="JSON, CSV, or Excel from the previous software. Use after the clinic is created."
+        footer={
+          <Button variant="outline" onClick={() => setIsImportOpen(false)} disabled={isImporting}>
+            Close
+          </Button>
+        }
+      >
+        <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 0 }}>
+          Sheets or keys: patients, leads, appointments. Required columns: name and phone for people; patient name, phone, date, and time for appointments.
+        </p>
+        <input
+          type="file"
+          accept=".json,.csv,.xlsx,.xls"
+          disabled={isImporting}
+          onChange={async (event) => {
+            const file = event.target.files?.[0];
+            event.target.value = '';
+            if (!file || !clinicId) return;
+            setIsImporting(true);
+            try {
+              const lower = file.name.toLowerCase();
+              let payload: { fileName: string; json?: unknown; text?: string; base64?: string } = { fileName: file.name };
+              if (lower.endsWith('.json')) {
+                payload.json = JSON.parse(await file.text());
+              } else if (lower.endsWith('.csv')) {
+                payload.text = await file.text();
+              } else {
+                const bytes = new Uint8Array(await file.arrayBuffer());
+                let binary = '';
+                for (let i = 0; i < bytes.length; i += 0x8000) {
+                  binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+                }
+                payload.base64 = btoa(binary);
+              }
+              const result = await clinicsApi.importClinicData(clinicId, payload);
+              queryClient.invalidateQueries({ queryKey: ['admin', 'clinic', clinicId] });
+              const skipped = result.errors?.length ? ` ${result.errors.length} row(s) skipped.` : '';
+              success(
+                'Import finished',
+                `${result.patientsCreated} patients, ${result.leadsCreated} leads, ${result.appointmentsCreated} appointments.${skipped}`
+              );
+              setIsImportOpen(false);
+            } catch (err: any) {
+              toastError('Import failed', err.message || 'Could not import that file.');
+            } finally {
+              setIsImporting(false);
+            }
+          }}
+        />
+        {isImporting ? <p style={{ fontSize: 13 }}>Importing…</p> : null}
+      </Modal>
 
       {/* Add Profile Modal */}
       <AddClinicProfileModal

@@ -8,6 +8,8 @@ import {
   ChevronRight,
   Wifi,
   Sparkles,
+  Copy,
+  RefreshCw,
 } from 'lucide-react';
 import { Modal } from '../../components/ui/Modal';
 import { Button } from '../../components/ui/Button';
@@ -58,6 +60,22 @@ interface SelectedAddon {
 
 const WEEK_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
+const WA_WEBHOOK_PUBLIC_BASE = 'https://cgs-wa-api.onrender.com/w_api/v1/webhooks/whatsapp';
+
+function randomHex(byteCount: number) {
+  const bytes = new Uint8Array(byteCount);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function createWhatsAppWebhookCredentials() {
+  const hookId = randomHex(12);
+  return {
+    webhookUrl: `${WA_WEBHOOK_PUBLIC_BASE}/${hookId}`,
+    verifyToken: `cgs_${randomHex(16)}`,
+  };
+}
+
 interface FormState {
   name: string;
   phone: string;
@@ -80,6 +98,7 @@ interface FormState {
   waPhoneNumberId: string;
   waDisplayPhone: string;
   waAccessToken: string;
+  waMetaAppSecret: string;
   waApiVersion: string;
   webhookUrl: string;
   verifyToken: string;
@@ -116,9 +135,9 @@ const initialForm = (): FormState => ({
   waPhoneNumberId: '',
   waDisplayPhone: '',
   waAccessToken: '',
+  waMetaAppSecret: '',
   waApiVersion: 'v19.0',
-  webhookUrl: '',
-  verifyToken: '',
+  ...createWhatsAppWebhookCredentials(),
   webhookStatus: 'PENDING',
   waConnectionStatus: 'Not Connected',
   clinicInformation: '',
@@ -346,6 +365,7 @@ export const OnboardClinicModal: React.FC<OnboardClinicModalProps> = ({
               phoneNumberId: form.waPhoneNumberId,
               displayPhoneNumber: form.waDisplayPhone || form.phone,
               accessToken: form.waAccessToken,
+              metaAppSecret: form.waMetaAppSecret,
               apiVersion: form.waApiVersion || 'v19.0',
               webhookUrl: form.webhookUrl || undefined,
               verifyToken: form.verifyToken || undefined,
@@ -647,9 +667,9 @@ export const OnboardClinicModal: React.FC<OnboardClinicModalProps> = ({
                     value={form.tier}
                     onChange={(e) => changePackage(e.target.value as SubscriptionTier)}
                     options={[
-                      { value: 'STARTER', label: 'Essential · ₹10,000 / month' },
-                      { value: 'GROWTH', label: 'Growth · ₹12,000 / month' },
-                      { value: 'ENTERPRISE', label: 'Scale · ₹18,000 / month' },
+                      { value: 'STARTER', label: 'Essential · ₹8,000 / month' },
+                      { value: 'GROWTH', label: 'Growth · ₹10,000 / month' },
+                      { value: 'ENTERPRISE', label: 'Scale · ₹15,000 / month' },
                     ]}
                   />
                 </div>
@@ -657,7 +677,7 @@ export const OnboardClinicModal: React.FC<OnboardClinicModalProps> = ({
                   label="Early Bird"
                   checked={form.earlyBird}
                   onChange={(v) => patch('earlyBird', v)}
-                  hint="Essential ₹8,000, Growth ₹10,000, Scale ₹15,000. Limited to five clinics."
+                  hint="45% off: Essential ₹4,400, Growth ₹5,500, Scale ₹8,250. Limited to five clinics."
                 />
               </div>
             )}
@@ -780,26 +800,84 @@ export const OnboardClinicModal: React.FC<OnboardClinicModalProps> = ({
                     <Input label="API Version" value={form.waApiVersion} onChange={(e) => patch('waApiVersion', e.target.value)} />
                   </div>
                   <Input label="Access Token" type="password" value={form.waAccessToken} onChange={(e) => patch('waAccessToken', e.target.value)} />
+                  <Input
+                    label="Meta App Secret"
+                    type="password"
+                    required={Boolean(form.waPhoneNumberId && form.waAccessToken)}
+                    value={form.waMetaAppSecret}
+                    onChange={(e) => patch('waMetaAppSecret', e.target.value)}
+                    hint="From Meta Developer → App settings → Basic → App secret. Used to open this clinic’s unique webhook. Meta issues it; CGS does not."
+                  />
                   <Button variant="outline" leftIcon={<Wifi size={14} />} onClick={testWhatsApp}>
                     Test WhatsApp Connection
                   </Button>
                 </div>
                 <div style={sectionStyle}>
-                  <div style={sectionTitleStyle}>Webhook Configuration</div>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                    <Input label="Webhook URL" value={form.webhookUrl} onChange={(e) => patch('webhookUrl', e.target.value)} placeholder="https://api.../webhook" />
-                    <Input label="Verify Token" value={form.verifyToken} onChange={(e) => patch('verifyToken', e.target.value)} />
-                    <Select
-                      label="Webhook Status"
-                      value={form.webhookStatus}
-                      onChange={(e) => patch('webhookStatus', e.target.value)}
-                      options={[
-                        { value: 'PENDING', label: 'Pending' },
-                        { value: 'HEALTHY', label: 'Healthy' },
-                        { value: 'FAILING', label: 'Failing' },
-                      ]}
-                    />
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                    <div style={sectionTitleStyle}>Webhook Configuration</div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      leftIcon={<RefreshCw size={13} />}
+                      onClick={() => {
+                        const next = createWhatsAppWebhookCredentials();
+                        setForm((prev) => ({ ...prev, webhookUrl: next.webhookUrl, verifyToken: next.verifyToken, webhookStatus: 'PENDING' }));
+                      }}
+                    >
+                      Generate new
+                    </Button>
                   </div>
+                  <p style={{ margin: 0, fontSize: 12.5, color: 'var(--text-muted)', lineHeight: 1.45 }}>
+                    Paste the callback URL and verify token into the Meta app webhook settings. The verify token is generated here for this clinic — Meta does not issue it. Meta sends the same token back when it subscribes.
+                  </p>
+                  <Input
+                    label="Callback URL (paste in Meta)"
+                    value={form.webhookUrl}
+                    readOnly
+                    hint="Unique path for this clinic. Meta → WhatsApp → Configuration → Callback URL."
+                  />
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      leftIcon={<Copy size={13} />}
+                      onClick={() => {
+                        void navigator.clipboard.writeText(form.webhookUrl);
+                        success('Copied', 'Webhook callback URL copied.');
+                      }}
+                    >
+                      Copy URL
+                    </Button>
+                  </div>
+                  <Input
+                    label="Verify token (paste in Meta)"
+                    value={form.verifyToken}
+                    readOnly
+                    hint="CGS-generated shared secret. Put this exact value in Meta’s Verify token field."
+                  />
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      leftIcon={<Copy size={13} />}
+                      onClick={() => {
+                        void navigator.clipboard.writeText(form.verifyToken);
+                        success('Copied', 'Verify token copied.');
+                      }}
+                    >
+                      Copy token
+                    </Button>
+                  </div>
+                  <Select
+                    label="Webhook Status"
+                    value={form.webhookStatus}
+                    onChange={(e) => patch('webhookStatus', e.target.value)}
+                    options={[
+                      { value: 'PENDING', label: 'Pending' },
+                      { value: 'HEALTHY', label: 'Healthy' },
+                      { value: 'FAILING', label: 'Failing' },
+                    ]}
+                  />
                 </div>
               </div>
             )}
@@ -869,6 +947,7 @@ export const OnboardClinicModal: React.FC<OnboardClinicModalProps> = ({
                 {reviewSection('whatsapp', 'WhatsApp', 3, (
                   <>
                     <div>Phone Number ID: {form.waPhoneNumberId || 'Not configured'}</div>
+                    <div>Callback URL: {form.webhookUrl}</div>
                     <div>Status: {form.waConnectionStatus}</div>
                   </>
                 ))}

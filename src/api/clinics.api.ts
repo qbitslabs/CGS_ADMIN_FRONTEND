@@ -33,6 +33,25 @@ export const clinicsApi = {
     return res.data?.data || res.data;
   },
 
+  updateClinicDetails: async (
+    id: string,
+    payload: {
+      name: string;
+      city: string;
+      phone: string;
+      email: string;
+      address: string;
+      description: string;
+      workingDays: string[];
+      openingTime: string;
+      closingTime: string;
+      workingHours: string;
+    }
+  ): Promise<ClinicDetail> => {
+    const res = await cgs_api.patch(`/clinics/${id}`, payload);
+    return res.data?.data || res.data;
+  },
+
   replaceWhatsAppToken: async (id: string, accessToken: string): Promise<{ saved: boolean }> => {
     const res = await cgs_api.patch(`/clinics/${id}/whatsapp-token`, { accessToken });
     return res.data?.data || res.data;
@@ -43,9 +62,13 @@ export const clinicsApi = {
     return res.data?.data || res.data;
   },
 
-  addClinicUserProfile: async (clinicId: string, payload: Partial<PlatformUser>): Promise<PlatformUser> => {
+  addClinicUserProfile: async (clinicId: string, payload: Partial<PlatformUser> & { password?: string; otp?: string }): Promise<PlatformUser> => {
     const res = await cgs_api.post(`/clinics/${clinicId}/users`, payload);
     return res.data?.data || res.data;
+  },
+
+  sendDoctorOtp: async (clinicId: string, email: string): Promise<void> => {
+    await cgs_api.post(`/clinics/${clinicId}/users/otp`, { email });
   },
 
   setPrimaryDoctor: async (clinicId: string, userId: string): Promise<ClinicDetail> => {
@@ -76,6 +99,20 @@ export const clinicsApi = {
 
   removeAddon: async (clinicId: string, addonId: string): Promise<ClinicDetail> => {
     const res = await cgs_api.delete(`/clinics/${clinicId}/addons/${addonId}`);
+    return res.data?.data || res.data;
+  },
+
+  importClinicData: async (
+    clinicId: string,
+    payload: { fileName?: string; json?: unknown; text?: string; base64?: string }
+  ): Promise<{
+    patientsCreated: number;
+    patientsUpdated: number;
+    leadsCreated: number;
+    appointmentsCreated: number;
+    errors: string[];
+  }> => {
+    const res = await cgs_api.post(`/clinics/${clinicId}/import`, payload);
     return res.data?.data || res.data;
   },
 };
